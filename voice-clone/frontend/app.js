@@ -1,0 +1,334 @@
+const MAX_FILES = 10;
+
+const state = {
+  stagedFiles: [],
+  voices: [],
+  selectedVoiceId: null,
+  languages: {},
+};
+
+const els = {
+  modelStatusBadge: document.getElementById("modelStatusBadge"),
+  modelStatusText: document.getElementById("modelStatusText"),
+  preloadBtn: document.getElementById("preloadBtn"),
+  createVoiceForm: document.getElementById("createVoiceForm"),
+  voiceName: document.getElementById("voiceName"),
+  dropZone: document.getElementById("dropZone"),
+  fileInput: document.getElementById("fileInput"),
+  fileCountPill: document.getElementById("fileCountPill"),
+  stagedFileList: document.getElementById("stagedFileList"),
+  createVoiceBtn: document.getElementById("createVoiceBtn"),
+  savedCountLabel: document.getElementById("savedCountLabel"),
+  voiceLibrary: document.getElementById("voiceLibrary"),
+  selectedVoiceBadge: document.getElementById("selectedVoiceBadge"),
+  cloneSpeechForm: document.getElementById("cloneSpeechForm"),
+  speechText: document.getElementById("speechText"),
+  charCount: document.getElementById("charCount"),
+  languageSelect: document.getElementById("languageSelect"),
+  speedRange: document.getElementById("speedRange"),
+  speedValue: document.getElementById("speedValue"),
+  generateBtn: document.getElementById("generateBtn"),
+  generateStatus: document.getElementById("generateStatus"),
+  outputsList: document.getElementById("outputsList"),
+  toast: document.getElementById("toast"),
+};
+
+function showToast(message) {
+  els.toast.textContent = message;
+  els.toast.classList.remove("hidden");
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => els.toast.classList.add("hidden"), 3500);
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function fetchHealth() {
+  try {
+    const res = await fetch("/api/health");
+    const data = await res.json();
+    state.languages = data.languages || {};
+    renderLanguages();
+
+    if (data.model_loaded) {
+      els.modelStatusBadge.classList.add("badge-ready");
+      els.modelStatusText.textContent = `AI Model Ready (${data.device.toUpperCase()})`;
+      els.preloadBtn.classList.add("hidden");
+    } else {
+      els.modelStatusBadge.classList.remove("badge-ready");
+      els.modelStatusText.textContent = `Model Idle (${data.device.toUpperCase()})`;
+      els.preloadBtn.classList.remove("hidden");
+    }
+  } catch {
+    els.modelStatusText.textContent = "Backend unreachable";
+  }
+}
+
+function renderLanguages() {
+  if (els.languageSelect.options.length > 0) return;
+  for (const [code, label] of Object.entries(state.languages)) {
+    const opt = document.createElement("option");
+    opt.value = code;
+    opt.textContent = label;
+    els.languageSelect.appendChild(opt);
+  }
+}
+
+function addFiles(fileList) {
+  const incoming = Array.from(fileList);
+  for (const file of incoming) {
+    if (state.stagedFiles.length >= MAX_FILES) {
+      showToast(`Maximum ${MAX_FILES} audio files allowed.`);
+      break;
+    }
+    state.stagedFiles.push({
+      file,
+      url: URL.createObjectURL(file),
+    });
+  }
+  renderStagedFiles();
+}
+
+function removeStagedFile(index) {
+  const [removed] = state.stagedFiles.splice(index, 1);
+  if (removed) URL.revokeObjectURL(removed.url);
+  renderStagedFiles();
+}
+
+function renderStagedFiles() {
+  els.fileCountPill.textContent = `${state.stagedFiles.length} / ${MAX_FILES} files`;
+  els.createVoiceBtn.disabled =
+    state.stagedFiles.length === 0 || !els.voiceName.value.trim();
+
+  els.stagedFileList.innerHTML = "";
+  state.stagedFiles.forEach((item, idx) => {
+    const li = document.createElement("li");
+    li.className = "file-item";
+    li.innerHTML = `
+      <div class="file-meta">
+        <span class="file-name" title="${item.file.name}">${idx + 1}. ${item.file.name}</span>
+        <span class="file-size">${formatBytes(item.file.size)}</span>
+      </div>
+      <audio controls src="${item.url}"></audio>
+      <button type="button" class="btn-icon" title="Remove file">✕</button>
+    `;
+    li.querySelector("button").addEventListener("click", () => removeStagedFile(idx));
+    els.stagedFileList.appendChild(li);
+  });
+}
+
+async function fetchVoices() {
+  const res = await fetch("/api/voices");
+  const data = await res.json();
+  state.voices = data.voices || [];
+
+  if (state.voices.length > 0 && !state.voices.some((v) => v.id === state.selectedVoiceId)) {
+    state.selectedVoiceId = state.voices[0].id;
+  } else if (state.voices.length === 0) {
+    state.selectedVoiceId = null;
+  }
+
+  renderVoices();
+  updateGenerateState();
+}
+
+function renderVoices() {
+  els.savedCountLabel.textContent = `${state.voices.length} profile${state.voices.length === 1 ? "" : "s"}`;
+
+  if (state.voices.length === 0) {
+    els.voiceLibrary.innerHTML = `<p class="empty-state">No cloned voices yet. Upload 1–10 audio samples above to create one.</p>`;
+    return;
+  }
+
+  els.voiceLibrary.innerHTML = "";
+  for (const voice of state.voices) {
+    const card = document.createElement("div");
+    card.className = `voice-card ${voice.id === state.selectedVoiceId ? "selected" : ""}`;
+    card.innerHTML = `
+      <div>
+        <div class="voice-card-title">${voice.name}</div>
+        <div class="voice-card-sub">${voice.sample_count} reference file${voice.sample_count === 1 ? "" : "s"}</div>
+      </div>
+      <button type="button" class="btn-icon" title="Delete voice">🗑</button>
+    `;
+    card.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      state.selectedVoiceId = voice.id;
+      renderVoices();
+      updateGenerateState();
+    });
+    card.querySelector("button").addEventListener("click", async () => {
+      await fetch(`/api/voices/${voice.id}`, { method: "DELETE" });
+      showToast(`Deleted "${voice.name}"`);
+      await fetchVoices();
+    });
+    els.voiceLibrary.appendChild(card);
+  }
+}
+
+function updateGenerateState() {
+  const selected = state.voices.find((v) => v.id === state.selectedVoiceId);
+  if (selected) {
+    els.selectedVoiceBadge.textContent = `${selected.name} (${selected.sample_count} files)`;
+  } else {
+    els.selectedVoiceBadge.textContent = "No voice selected";
+  }
+  els.generateBtn.disabled = !selected || !els.speechText.value.trim();
+}
+
+// Event Listeners
+els.dropZone.addEventListener("click", () => els.fileInput.click());
+els.dropZone.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") els.fileInput.click();
+});
+els.fileInput.addEventListener("change", (e) => {
+  addFiles(e.target.files);
+  els.fileInput.value = "";
+});
+els.dropZone.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  els.dropZone.classList.add("drag-over");
+});
+els.dropZone.addEventListener("dragleave", () => els.dropZone.classList.remove("drag-over"));
+els.dropZone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  els.dropZone.classList.remove("drag-over");
+  addFiles(e.dataTransfer.files);
+});
+
+els.voiceName.addEventListener("input", () => {
+  els.createVoiceBtn.disabled =
+    state.stagedFiles.length === 0 || !els.voiceName.value.trim();
+});
+
+els.createVoiceForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = els.voiceName.value.trim();
+  if (!name || state.stagedFiles.length === 0) return;
+
+  els.createVoiceBtn.disabled = true;
+  els.createVoiceBtn.textContent = "Processing & Normalizing Audio...";
+
+  try {
+    const formData = new FormData();
+    formData.append("name", name);
+    for (const item of state.stagedFiles) {
+      formData.append("files", item.file);
+    }
+
+    const res = await fetch("/api/voices", { method: "POST", body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed to create voice profile");
+
+    state.stagedFiles.forEach((item) => URL.revokeObjectURL(item.url));
+    state.stagedFiles = [];
+    els.voiceName.value = "";
+    renderStagedFiles();
+
+    state.selectedVoiceId = data.id;
+    await fetchVoices();
+    showToast(`Voice "${data.name}" cloned from ${data.sample_count} files!`);
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    els.createVoiceBtn.textContent = "Create Cloned Voice Profile";
+    els.createVoiceBtn.disabled =
+      state.stagedFiles.length === 0 || !els.voiceName.value.trim();
+  }
+});
+
+els.speechText.addEventListener("input", () => {
+  els.charCount.textContent = `${els.speechText.value.length} chars`;
+  updateGenerateState();
+});
+
+els.speedRange.addEventListener("input", () => {
+  els.speedValue.textContent = `${Number(els.speedRange.value).toFixed(2)}x`;
+});
+
+document.querySelectorAll(".chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    els.speechText.value = chip.dataset.text;
+    els.charCount.textContent = `${els.speechText.value.length} chars`;
+    updateGenerateState();
+  });
+});
+
+els.preloadBtn.addEventListener("click", async () => {
+  els.preloadBtn.disabled = true;
+  els.preloadBtn.textContent = "Loading Model (~1.8GB first time)...";
+  try {
+    const res = await fetch("/api/model/preload", { method: "POST" });
+    if (!res.ok) throw new Error("Failed to preload model");
+    await fetchHealth();
+    showToast("XTTS-v2 AI model loaded and ready!");
+  } catch (err) {
+    showToast(err.message);
+    els.preloadBtn.disabled = false;
+    els.preloadBtn.textContent = "Preload AI Model";
+  }
+});
+
+els.cloneSpeechForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!state.selectedVoiceId || !els.speechText.value.trim()) return;
+
+  els.generateBtn.disabled = true;
+  els.generateBtn.textContent = "Synthesizing Cloned Speech...";
+  els.generateStatus.textContent =
+    "Generating audio locally (first run downloads XTTS-v2 weights ~1.8GB)...";
+  els.generateStatus.classList.remove("hidden");
+
+  const start = Date.now();
+  const timer = setInterval(() => {
+    const sec = ((Date.now() - start) / 1000).toFixed(1);
+    els.generateStatus.textContent = `Synthesizing locally... (${sec}s elapsed)`;
+  }, 500);
+
+  try {
+    const formData = new FormData();
+    formData.append("voice_id", state.selectedVoiceId);
+    formData.append("text", els.speechText.value.trim());
+    formData.append("language", els.languageSelect.value || "en");
+    formData.append("speed", els.speedRange.value);
+
+    const res = await fetch("/api/clone", { method: "POST", body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Generation failed");
+
+    prependOutputCard(data);
+    await fetchHealth();
+    showToast(`Audio generated in ${((Date.now() - start) / 1000).toFixed(1)}s!`);
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    clearInterval(timer);
+    els.generateBtn.textContent = "Generate Cloned Audio";
+    els.generateStatus.classList.add("hidden");
+    updateGenerateState();
+  }
+});
+
+function prependOutputCard(item) {
+  const empty = els.outputsList.querySelector(".empty-state");
+  if (empty) empty.remove();
+
+  const card = document.createElement("div");
+  card.className = "output-card";
+  card.innerHTML = `
+    <div class="output-top">
+      <span class="pill pill-accent">${item.voice_name} · ${item.samples_used} samples · ${item.language.toUpperCase()}</span>
+      <a class="btn btn-secondary btn-sm" href="${item.audio_url}" download="${item.filename}">Download WAV</a>
+    </div>
+    <p class="output-text">${item.text}</p>
+    <audio controls autoplay src="${item.audio_url}"></audio>
+  `;
+  els.outputsList.prepend(card);
+}
+
+// Init
+fetchHealth();
+fetchVoices();

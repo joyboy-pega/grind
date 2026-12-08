@@ -1,1 +1,31 @@
+# macOS
 .DS_Store
+._*
+
+# Python & Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# VoiceForge local uploads, voice profiles & generated audio
+voice-clone/data/
+
+# C++ / DSA compiled binaries & debug symbols
+*.out
+*.o
+*.obj
+*.exe
+*.dSYM/
+
+# Environment & Secrets
+.env
+.env.*
+
+# Editors & Logs
+.vscode/
+.idea/
+*.log
