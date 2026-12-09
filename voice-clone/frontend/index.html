@@ -82,7 +82,10 @@
     <section class="panel">
       <div class="panel-header">
         <h2>1. Clone a Voice</h2>
-        <span class="pill" id="fileCountPill">0 / 10 files</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="clearFilesBtn" class="btn btn-secondary btn-sm hidden" type="button">Clear</button>
+          <span class="pill" id="fileCountPill">0 / 10 files</span>
+        </div>
       </div>
 
       <form id="createVoiceForm" class="stack">

@@ -4,6 +4,7 @@ const state = {
   stagedFiles: [],
   voices: [],
   selectedVoiceId: null,
+  expandedVoiceIds: new Set(),
   languages: {},
 };
 
@@ -15,6 +16,7 @@ const els = {
   voiceName: document.getElementById("voiceName"),
   dropZone: document.getElementById("dropZone"),
   fileInput: document.getElementById("fileInput"),
+  clearFilesBtn: document.getElementById("clearFilesBtn"),
   fileCountPill: document.getElementById("fileCountPill"),
   stagedFileList: document.getElementById("stagedFileList"),
   createVoiceBtn: document.getElementById("createVoiceBtn"),
@@ -100,6 +102,7 @@ function removeStagedFile(index) {
 
 function renderStagedFiles() {
   els.fileCountPill.textContent = `${state.stagedFiles.length} / ${MAX_FILES} files`;
+  els.clearFilesBtn.classList.toggle("hidden", state.stagedFiles.length === 0);
   els.createVoiceBtn.disabled =
     state.stagedFiles.length === 0 || !els.voiceName.value.trim();
 
@@ -159,6 +162,7 @@ function renderVoices() {
       )
       .join("");
 
+    const isExpanded = state.expandedVoiceIds.has(voice.id);
     card.innerHTML = `
       <div class="voice-card-header">
         <div>
@@ -166,11 +170,11 @@ function renderVoices() {
           <div class="voice-card-sub">${voice.sample_count} reference file${voice.sample_count === 1 ? "" : "s"}</div>
         </div>
         <div class="voice-card-actions">
-          <button type="button" class="btn btn-secondary btn-sm toggle-samples-btn">Files</button>
+          <button type="button" class="btn btn-secondary btn-sm toggle-samples-btn">${isExpanded ? "Hide" : "Files"}</button>
           <button type="button" class="btn-icon delete-voice-btn" title="Delete voice">🗑</button>
         </div>
       </div>
-      <div class="voice-samples hidden">${samplesHtml}</div>
+      <div class="voice-samples ${isExpanded ? "" : "hidden"}">${samplesHtml}</div>
     `;
 
     card.addEventListener("click", (e) => {
@@ -178,16 +182,25 @@ function renderVoices() {
       state.selectedVoiceId = voice.id;
       renderVoices();
       updateGenerateState();
+      els.speechText.focus();
     });
 
     const toggleBtn = card.querySelector(".toggle-samples-btn");
     const samplesBox = card.querySelector(".voice-samples");
     toggleBtn.addEventListener("click", () => {
       const isHidden = samplesBox.classList.toggle("hidden");
-      toggleBtn.textContent = isHidden ? "Files" : "Hide";
+      if (isHidden) {
+        state.expandedVoiceIds.delete(voice.id);
+        toggleBtn.textContent = "Files";
+      } else {
+        state.expandedVoiceIds.add(voice.id);
+        toggleBtn.textContent = "Hide";
+      }
     });
 
     card.querySelector(".delete-voice-btn").addEventListener("click", async () => {
+      if (!confirm(`Delete voice profile "${voice.name}" and its ${voice.sample_count} files?`)) return;
+      state.expandedVoiceIds.delete(voice.id);
       await fetch(`/api/voices/${voice.id}`, { method: "DELETE" });
       showToast(`Deleted "${voice.name}"`);
       await fetchVoices();
@@ -224,6 +237,12 @@ els.dropZone.addEventListener("drop", (e) => {
   e.preventDefault();
   els.dropZone.classList.remove("drag-over");
   addFiles(e.dataTransfer.files);
+});
+
+els.clearFilesBtn.addEventListener("click", () => {
+  state.stagedFiles.forEach((item) => URL.revokeObjectURL(item.url));
+  state.stagedFiles = [];
+  renderStagedFiles();
 });
 
 els.voiceName.addEventListener("input", () => {
@@ -271,6 +290,25 @@ els.speechText.addEventListener("input", () => {
   els.charCount.textContent = `${els.speechText.value.length} chars`;
   updateGenerateState();
 });
+
+els.speechText.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !els.generateBtn.disabled) {
+    e.preventDefault();
+    els.cloneSpeechForm.requestSubmit();
+  }
+});
+
+// Pause any other playing audio when a new clip starts
+document.addEventListener(
+  "play",
+  (e) => {
+    if (e.target.tagName !== "AUDIO") return;
+    document.querySelectorAll("audio").forEach((audio) => {
+      if (audio !== e.target && !audio.paused) audio.pause();
+    });
+  },
+  true
+);
 
 els.speedRange.addEventListener("input", () => {
   els.speedValue.textContent = `${Number(els.speedRange.value).toFixed(2)}x`;
