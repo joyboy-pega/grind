@@ -369,15 +369,63 @@ textarea {
 
 .voice-card {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px 14px;
   border-radius: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
+}
+
+.voice-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.voice-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.voice-samples {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  max-height: 240px;
+  overflow-y: auto;
+  cursor: default;
+}
+
+.sample-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.sample-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+
+.sample-row audio {
+  height: 26px;
+  max-width: 150px;
 }
 
 .voice-card:hover {

@@ -271,6 +271,17 @@ def delete_voice(voice_id: str):
     return {"deleted": voice_id}
 
 
+@app.get("/api/voices/{voice_id}/samples/{wav_file}")
+def get_voice_sample(voice_id: str, wav_file: str):
+    """Stream a reference audio sample belonging to a saved voice profile."""
+    safe_voice = Path(voice_id).name
+    safe_file = Path(wav_file).name
+    sample_path = VOICES_DIR / safe_voice / "samples" / safe_file
+    if not sample_path.exists():
+        raise HTTPException(status_code=404, detail="Voice sample not found.")
+    return FileResponse(sample_path, media_type="audio/wav", filename=safe_file)
+
+
 @app.post("/api/clone")
 def clone_speech(
     voice_id: str = Form(...),

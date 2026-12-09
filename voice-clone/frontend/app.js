@@ -147,20 +147,47 @@ function renderVoices() {
   for (const voice of state.voices) {
     const card = document.createElement("div");
     card.className = `voice-card ${voice.id === state.selectedVoiceId ? "selected" : ""}`;
+
+    const samplesHtml = (voice.samples || [])
+      .map(
+        (s, i) => `
+          <div class="sample-row">
+            <span class="sample-name" title="${s.original_name}">${i + 1}. ${s.original_name}</span>
+            <audio controls preload="none" src="/api/voices/${voice.id}/samples/${s.wav_file}"></audio>
+          </div>
+        `
+      )
+      .join("");
+
     card.innerHTML = `
-      <div>
-        <div class="voice-card-title">${voice.name}</div>
-        <div class="voice-card-sub">${voice.sample_count} reference file${voice.sample_count === 1 ? "" : "s"}</div>
+      <div class="voice-card-header">
+        <div>
+          <div class="voice-card-title">${voice.name}</div>
+          <div class="voice-card-sub">${voice.sample_count} reference file${voice.sample_count === 1 ? "" : "s"}</div>
+        </div>
+        <div class="voice-card-actions">
+          <button type="button" class="btn btn-secondary btn-sm toggle-samples-btn">Files</button>
+          <button type="button" class="btn-icon delete-voice-btn" title="Delete voice">🗑</button>
+        </div>
       </div>
-      <button type="button" class="btn-icon" title="Delete voice">🗑</button>
+      <div class="voice-samples hidden">${samplesHtml}</div>
     `;
+
     card.addEventListener("click", (e) => {
-      if (e.target.closest("button")) return;
+      if (e.target.closest("button") || e.target.closest("audio") || e.target.closest(".voice-samples")) return;
       state.selectedVoiceId = voice.id;
       renderVoices();
       updateGenerateState();
     });
-    card.querySelector("button").addEventListener("click", async () => {
+
+    const toggleBtn = card.querySelector(".toggle-samples-btn");
+    const samplesBox = card.querySelector(".voice-samples");
+    toggleBtn.addEventListener("click", () => {
+      const isHidden = samplesBox.classList.toggle("hidden");
+      toggleBtn.textContent = isHidden ? "Files" : "Hide";
+    });
+
+    card.querySelector(".delete-voice-btn").addEventListener("click", async () => {
       await fetch(`/api/voices/${voice.id}`, { method: "DELETE" });
       showToast(`Deleted "${voice.name}"`);
       await fetchVoices();
