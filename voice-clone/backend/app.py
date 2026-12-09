@@ -27,6 +27,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 VOICES_DIR = DATA_DIR / "voices"
 OUTPUTS_DIR = DATA_DIR / "outputs"
+OUTPUTS_HISTORY_FILE = OUTPUTS_DIR / "history.json"
 FRONTEND_DIR = BASE_DIR / "frontend"
 
 MAX_VOICE_FILES = 10
@@ -183,6 +184,20 @@ def _load_voice_meta(voice_dir: Path) -> Optional[dict]:
     return json.loads(meta_path.read_text(encoding="utf-8"))
 
 
+def _load_outputs_history() -> List[dict]:
+    if not OUTPUTS_HISTORY_FILE.exists():
+        return []
+    try:
+        items = json.loads(OUTPUTS_HISTORY_FILE.read_text(encoding="utf-8"))
+        return [item for item in items if (OUTPUTS_DIR / item.get("filename", "")).exists()]
+    except Exception:
+        return []
+
+
+def _save_outputs_history(items: List[dict]) -> None:
+    OUTPUTS_HISTORY_FILE.write_text(json.dumps(items, indent=2), encoding="utf-8")
+
+
 @app.get("/api/health")
 def health():
     """Return backend & model status."""
@@ -301,7 +316,7 @@ def clone_speech(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Speech synthesis failed: {exc}") from exc
 
-    return {
+    record = {
         "id": out_filename.replace(".wav", ""),
         "filename": out_filename,
         "audio_url": f"/api/audio/{out_filename}",
@@ -312,6 +327,32 @@ def clone_speech(
         "text": clean_text,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
+    history = _load_outputs_history()
+    history.insert(0, record)
+    _save_outputs_history(history)
+    return record
+
+
+@app.get("/api/outputs")
+def list_outputs():
+    """List all saved generated audio clips."""
+    return {"outputs": _load_outputs_history()}
+
+
+@app.delete("/api/outputs/{output_id}")
+def delete_output(output_id: str):
+    """Delete a saved generated audio clip."""
+    history = _load_outputs_history()
+    remaining = [item for item in history if item.get("id") != output_id]
+    if len(remaining) == len(history):
+        raise HTTPException(status_code=404, detail="Generated audio not found.")
+    for item in history:
+        if item.get("id") == output_id:
+            wav_path = OUTPUTS_DIR / item["filename"]
+            if wav_path.exists():
+                wav_path.unlink()
+    _save_outputs_history(remaining)
+    return {"deleted": output_id}
 
 
 @app.get("/api/audio/{filename}")

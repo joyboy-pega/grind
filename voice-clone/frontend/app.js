@@ -310,23 +310,53 @@ els.cloneSpeechForm.addEventListener("submit", async (e) => {
   }
 });
 
-function prependOutputCard(item) {
-  const empty = els.outputsList.querySelector(".empty-state");
-  if (empty) empty.remove();
-
+function buildOutputCard(item, autoplay = false) {
   const card = document.createElement("div");
   card.className = "output-card";
   card.innerHTML = `
     <div class="output-top">
       <span class="pill pill-accent">${item.voice_name} · ${item.samples_used} samples · ${item.language.toUpperCase()}</span>
-      <a class="btn btn-secondary btn-sm" href="${item.audio_url}" download="${item.filename}">Download WAV</a>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <a class="btn btn-secondary btn-sm" href="${item.audio_url}" download="${item.filename}">Download WAV</a>
+        <button type="button" class="btn-icon" title="Delete clip">🗑</button>
+      </div>
     </div>
     <p class="output-text">${item.text}</p>
-    <audio controls autoplay src="${item.audio_url}"></audio>
+    <audio controls ${autoplay ? "autoplay" : ""} src="${item.audio_url}"></audio>
   `;
-  els.outputsList.prepend(card);
+  card.querySelector("button").addEventListener("click", async () => {
+    await fetch(`/api/outputs/${item.id}`, { method: "DELETE" });
+    card.remove();
+    if (els.outputsList.children.length === 0) {
+      els.outputsList.innerHTML = `<p class="empty-state">Your generated cloned audio clips will appear here.</p>`;
+    }
+    showToast("Deleted audio clip");
+  });
+  return card;
+}
+
+function prependOutputCard(item) {
+  const empty = els.outputsList.querySelector(".empty-state");
+  if (empty) empty.remove();
+  els.outputsList.prepend(buildOutputCard(item, true));
+}
+
+async function fetchOutputs() {
+  try {
+    const res = await fetch("/api/outputs");
+    const data = await res.json();
+    const outputs = data.outputs || [];
+    if (outputs.length === 0) return;
+    els.outputsList.innerHTML = "";
+    for (const item of outputs) {
+      els.outputsList.appendChild(buildOutputCard(item, false));
+    }
+  } catch {
+    // ignore
+  }
 }
 
 // Init
 fetchHealth();
 fetchVoices();
+fetchOutputs();
