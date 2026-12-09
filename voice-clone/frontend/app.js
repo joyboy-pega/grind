@@ -282,6 +282,7 @@ function renderVoices() {
         </div>
         <div class="voice-card-actions">
           <button type="button" class="btn btn-secondary btn-sm toggle-samples-btn">${isExpanded ? "Hide" : "Files"}</button>
+          <a class="btn btn-secondary btn-sm export-voice-btn" href="/api/voices/${voice.id}/export" download>Export</a>
           <button type="button" class="btn-icon delete-voice-btn" title="Delete voice">🗑</button>
         </div>
       </div>
@@ -301,7 +302,7 @@ function renderVoices() {
     }
 
     card.addEventListener("click", (e) => {
-      if (e.target.closest("button") || e.target.closest(".player") || e.target.closest(".voice-samples")) return;
+      if (e.target.closest("button") || e.target.closest("a") || e.target.closest(".player") || e.target.closest(".voice-samples")) return;
       state.selectedVoiceId = voice.id;
       renderVoices();
       updateGenerateState();

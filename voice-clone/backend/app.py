@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
 import time
 import uuid
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
@@ -21,7 +24,7 @@ os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
 import torch
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -281,6 +284,73 @@ def get_voice_sample(voice_id: str, wav_file: str):
     if not sample_path.exists():
         raise HTTPException(status_code=404, detail="Voice sample not found.")
     return FileResponse(sample_path, media_type="audio/wav", filename=safe_file)
+
+
+@app.get("/api/voices/{voice_id}/export")
+def export_voice(voice_id: str):
+    """Export a cloned voice profile as a standalone portable .zip bundle."""
+    safe_voice = Path(voice_id).name
+    voice_dir = VOICES_DIR / safe_voice
+    meta = _load_voice_meta(voice_dir)
+    if not meta:
+        raise HTTPException(status_code=404, detail="Voice profile not found.")
+
+    samples_dir = voice_dir / "samples"
+    sample_files = sorted(samples_dir.glob("*.wav"))
+    if not sample_files:
+        raise HTTPException(status_code=400, detail="No samples found for this voice.")
+
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", meta["name"]).strip("_") or safe_voice
+    speak_py = f'''"""Standalone voice runner for "{meta["name"]}"."""
+
+import os
+import sys
+from pathlib import Path
+
+os.environ.setdefault("COQUI_TOS_AGREED", "1")
+os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
+
+from TTS.api import TTS
+
+
+def main() -> None:
+    text = " ".join(sys.argv[1:]).strip() or "Hello! This is my cloned voice."
+    samples = sorted(str(p) for p in (Path(__file__).parent / "samples").glob("*.wav"))
+    tts = TTS("tts_models/multilingual/multi-dataset/xtts_v2").to("cpu")
+    tts.tts_to_file(
+        text=text,
+        speaker_wav=samples,
+        language="en",
+        file_path="output.wav",
+    )
+    print("Saved output.wav")
+
+
+if __name__ == "__main__":
+    main()
+'''
+    readme_txt = (
+        f"VoiceForge Portable Voice Bundle: {meta['name']}\n"
+        f"Samples: {len(sample_files)} WAV files\n\n"
+        "Quick Start (Python 3.11):\n"
+        '  pip install "coqui-tts[codec]>=0.25.0" "transformers>=4.57.0,<5.0.0" six\n'
+        '  python speak.py "Hello from my cloned voice!"\n'
+    )
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.write(voice_dir / "meta.json", arcname="meta.json")
+        zf.writestr("speak.py", speak_py)
+        zf.writestr("README.txt", readme_txt)
+        for wav in sample_files:
+            zf.write(wav, arcname=f"samples/{wav.name}")
+    buf.seek(0)
+
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{slug}_voice.zip"'},
+    )
 
 
 @app.post("/api/clone")
