@@ -289,14 +289,17 @@ def clone_speech(
     out_path = OUTPUTS_DIR / out_filename
 
     tts = get_tts_model()
-    with _tts_lock:
-        tts.tts_to_file(
-            text=clean_text,
-            speaker_wav=sample_paths,
-            language=language,
-            speed=speed,
-            file_path=str(out_path),
-        )
+    try:
+        with _tts_lock:
+            tts.tts_to_file(
+                text=clean_text,
+                speaker_wav=sample_paths,
+                language=language,
+                speed=speed,
+                file_path=str(out_path),
+            )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Speech synthesis failed: {exc}") from exc
 
     return {
         "id": out_filename.replace(".wav", ""),

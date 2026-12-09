@@ -13,6 +13,7 @@ __pycache__/
 
 # VoiceForge local uploads, voice profiles & generated audio
 voice-clone/data/
+voice-clone/test-samples/
 
 # C++ / DSA compiled binaries & debug symbols
 *.out

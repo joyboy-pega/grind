@@ -296,7 +296,13 @@ els.cloneSpeechForm.addEventListener("submit", async (e) => {
     formData.append("speed", els.speedRange.value);
 
     const res = await fetch("/api/clone", { method: "POST", body: formData });
-    const data = await res.json();
+    const rawText = await res.text();
+    let data;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      throw new Error(rawText || `Server error (${res.status})`);
+    }
     if (!res.ok) throw new Error(data.detail || "Generation failed");
 
     prependOutputCard(data);
