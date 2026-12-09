@@ -249,14 +249,6 @@ els.speedRange.addEventListener("input", () => {
   els.speedValue.textContent = `${Number(els.speedRange.value).toFixed(2)}x`;
 });
 
-document.querySelectorAll(".chip").forEach((chip) => {
-  chip.addEventListener("click", () => {
-    els.speechText.value = chip.dataset.text;
-    els.charCount.textContent = `${els.speechText.value.length} chars`;
-    updateGenerateState();
-  });
-});
-
 els.preloadBtn.addEventListener("click", async () => {
   els.preloadBtn.disabled = true;
   els.preloadBtn.textContent = "Loading Model (~1.8GB first time)...";
