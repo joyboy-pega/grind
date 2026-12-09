@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -315,6 +316,7 @@ def clone_speech(
     out_path = OUTPUTS_DIR / out_filename
 
     tts = get_tts_model()
+    started = time.perf_counter()
     try:
         with _tts_lock:
             tts.tts_to_file(
@@ -326,6 +328,7 @@ def clone_speech(
             )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Speech synthesis failed: {exc}") from exc
+    elapsed_sec = round(time.perf_counter() - started, 1)
 
     record = {
         "id": out_filename.replace(".wav", ""),
@@ -336,6 +339,7 @@ def clone_speech(
         "samples_used": len(sample_paths),
         "language": language,
         "text": clean_text,
+        "generation_sec": elapsed_sec,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     history = _load_outputs_history()

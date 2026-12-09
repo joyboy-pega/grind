@@ -3,15 +3,23 @@ const MAX_FILES = 10;
 const state = {
   stagedFiles: [],
   voices: [],
+  searchQuery: "",
   selectedVoiceId: null,
   expandedVoiceIds: new Set(),
   languages: {},
 };
 
+let activeAudio = null;
+
 const els = {
   modelStatusBadge: document.getElementById("modelStatusBadge"),
   modelStatusText: document.getElementById("modelStatusText"),
   preloadBtn: document.getElementById("preloadBtn"),
+  tabVoicesBtn: document.getElementById("tabVoicesBtn"),
+  tabNewVoiceBtn: document.getElementById("tabNewVoiceBtn"),
+  tabVoicesPanel: document.getElementById("tabVoicesPanel"),
+  tabNewVoicePanel: document.getElementById("tabNewVoicePanel"),
+  voiceSearchInput: document.getElementById("voiceSearchInput"),
   createVoiceForm: document.getElementById("createVoiceForm"),
   voiceName: document.getElementById("voiceName"),
   dropZone: document.getElementById("dropZone"),
@@ -35,6 +43,9 @@ const els = {
   toast: document.getElementById("toast"),
 };
 
+const PLAY_ICON = `<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>`;
+const PAUSE_ICON = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`;
+
 function showToast(message) {
   els.toast.textContent = message;
   els.toast.classList.remove("hidden");
@@ -46,6 +57,98 @@ function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function createAudioPlayer(src, { autoplay = false, compact = false } = {}) {
+  const audio = new Audio(src);
+  audio.preload = "metadata";
+
+  const wrapper = document.createElement("div");
+  wrapper.className = `player ${compact ? "player-compact" : ""}`;
+  wrapper.innerHTML = `
+    <button type="button" class="play-btn" aria-label="Play audio">${PLAY_ICON}</button>
+    <div class="player-track" role="slider" aria-label="Audio progress" tabindex="0">
+      <div class="player-fill"></div>
+    </div>
+    <span class="player-time">0:00</span>
+  `;
+
+  const btn = wrapper.querySelector(".play-btn");
+  const track = wrapper.querySelector(".player-track");
+  const fill = wrapper.querySelector(".player-fill");
+  const timeEl = wrapper.querySelector(".player-time");
+
+  const syncPlayState = (playing) => {
+    btn.classList.toggle("playing", playing);
+    btn.innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
+  };
+
+  btn.addEventListener("click", () => {
+    if (audio.paused) {
+      if (activeAudio && activeAudio !== audio) activeAudio.pause();
+      activeAudio = audio;
+      audio.play().catch(() => {});
+    } else {
+      audio.pause();
+    }
+  });
+
+  track.addEventListener("click", (e) => {
+    if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+    const rect = track.getBoundingClientRect();
+    const pct = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    audio.currentTime = pct * audio.duration;
+  });
+
+  audio.addEventListener("loadedmetadata", () => {
+    timeEl.textContent = compact
+      ? formatTime(audio.duration)
+      : `0:00 / ${formatTime(audio.duration)}`;
+  });
+
+  audio.addEventListener("timeupdate", () => {
+    const dur = audio.duration || 0;
+    const pct = dur > 0 ? (audio.currentTime / dur) * 100 : 0;
+    fill.style.width = `${pct}%`;
+    timeEl.textContent = compact
+      ? formatTime(audio.currentTime)
+      : `${formatTime(audio.currentTime)} / ${formatTime(dur)}`;
+  });
+
+  audio.addEventListener("play", () => {
+    if (activeAudio && activeAudio !== audio) activeAudio.pause();
+    activeAudio = audio;
+    syncPlayState(true);
+  });
+
+  audio.addEventListener("pause", () => syncPlayState(false));
+  audio.addEventListener("ended", () => {
+    syncPlayState(false);
+    fill.style.width = "0%";
+  });
+
+  if (autoplay) {
+    audio.play().catch(() => {});
+  }
+
+  return wrapper;
+}
+
+function switchTab(tab) {
+  const showVoices = tab === "voices";
+  els.tabVoicesBtn.classList.toggle("active", showVoices);
+  els.tabNewVoiceBtn.classList.toggle("active", !showVoices);
+  els.tabVoicesBtn.setAttribute("aria-selected", String(showVoices));
+  els.tabNewVoiceBtn.setAttribute("aria-selected", String(!showVoices));
+  els.tabVoicesPanel.classList.toggle("hidden", !showVoices);
+  els.tabNewVoicePanel.classList.toggle("hidden", showVoices);
 }
 
 async function fetchHealth() {
@@ -101,7 +204,7 @@ function removeStagedFile(index) {
 }
 
 function renderStagedFiles() {
-  els.fileCountPill.textContent = `${state.stagedFiles.length} / ${MAX_FILES} files`;
+  els.fileCountPill.textContent = `${state.stagedFiles.length}/${MAX_FILES}`;
   els.clearFilesBtn.classList.toggle("hidden", state.stagedFiles.length === 0);
   els.createVoiceBtn.disabled =
     state.stagedFiles.length === 0 || !els.voiceName.value.trim();
@@ -115,10 +218,13 @@ function renderStagedFiles() {
         <span class="file-name" title="${item.file.name}">${idx + 1}. ${item.file.name}</span>
         <span class="file-size">${formatBytes(item.file.size)}</span>
       </div>
-      <audio controls src="${item.url}"></audio>
+      <div class="file-player-slot"></div>
       <button type="button" class="btn-icon" title="Remove file">✕</button>
     `;
-    li.querySelector("button").addEventListener("click", () => removeStagedFile(idx));
+    li.querySelector(".file-player-slot").appendChild(
+      createAudioPlayer(item.url, { compact: true })
+    );
+    li.querySelector(".btn-icon").addEventListener("click", () => removeStagedFile(idx));
     els.stagedFileList.appendChild(li);
   });
 }
@@ -139,30 +245,29 @@ async function fetchVoices() {
 }
 
 function renderVoices() {
-  els.savedCountLabel.textContent = `${state.voices.length} profile${state.voices.length === 1 ? "" : "s"}`;
+  els.savedCountLabel.textContent = String(state.voices.length);
+
+  const q = state.searchQuery.trim().toLowerCase();
+  const filtered = q
+    ? state.voices.filter((v) => v.name.toLowerCase().includes(q))
+    : state.voices;
 
   if (state.voices.length === 0) {
-    els.voiceLibrary.innerHTML = `<p class="empty-state">No cloned voices yet. Upload 1–10 audio samples above to create one.</p>`;
+    els.voiceLibrary.innerHTML = `<p class="empty-state">No cloned voices yet. Switch to "+ New Voice" to upload 1–10 audio files.</p>`;
+    return;
+  }
+
+  if (filtered.length === 0) {
+    els.voiceLibrary.innerHTML = `<p class="empty-state">No voices match "${state.searchQuery}".</p>`;
     return;
   }
 
   els.voiceLibrary.innerHTML = "";
-  for (const voice of state.voices) {
+  for (const voice of filtered) {
     const card = document.createElement("div");
     card.className = `voice-card ${voice.id === state.selectedVoiceId ? "selected" : ""}`;
-
-    const samplesHtml = (voice.samples || [])
-      .map(
-        (s, i) => `
-          <div class="sample-row">
-            <span class="sample-name" title="${s.original_name}">${i + 1}. ${s.original_name}</span>
-            <audio controls preload="none" src="/api/voices/${voice.id}/samples/${s.wav_file}"></audio>
-          </div>
-        `
-      )
-      .join("");
-
     const isExpanded = state.expandedVoiceIds.has(voice.id);
+
     card.innerHTML = `
       <div class="voice-card-header">
         <div>
@@ -174,11 +279,23 @@ function renderVoices() {
           <button type="button" class="btn-icon delete-voice-btn" title="Delete voice">🗑</button>
         </div>
       </div>
-      <div class="voice-samples ${isExpanded ? "" : "hidden"}">${samplesHtml}</div>
+      <div class="voice-samples ${isExpanded ? "" : "hidden"}"></div>
     `;
 
+    const samplesBox = card.querySelector(".voice-samples");
+    for (let i = 0; i < (voice.samples || []).length; i++) {
+      const s = voice.samples[i];
+      const row = document.createElement("div");
+      row.className = "sample-row";
+      row.innerHTML = `<span class="sample-name" title="${s.original_name}">${i + 1}. ${s.original_name}</span>`;
+      row.appendChild(
+        createAudioPlayer(`/api/voices/${voice.id}/samples/${s.wav_file}`, { compact: true })
+      );
+      samplesBox.appendChild(row);
+    }
+
     card.addEventListener("click", (e) => {
-      if (e.target.closest("button") || e.target.closest("audio") || e.target.closest(".voice-samples")) return;
+      if (e.target.closest("button") || e.target.closest(".player") || e.target.closest(".voice-samples")) return;
       state.selectedVoiceId = voice.id;
       renderVoices();
       updateGenerateState();
@@ -186,7 +303,6 @@ function renderVoices() {
     });
 
     const toggleBtn = card.querySelector(".toggle-samples-btn");
-    const samplesBox = card.querySelector(".voice-samples");
     toggleBtn.addEventListener("click", () => {
       const isHidden = samplesBox.classList.toggle("hidden");
       if (isHidden) {
@@ -220,6 +336,13 @@ function updateGenerateState() {
 }
 
 // Event Listeners
+els.tabVoicesBtn.addEventListener("click", () => switchTab("voices"));
+els.tabNewVoiceBtn.addEventListener("click", () => switchTab("new"));
+els.voiceSearchInput.addEventListener("input", (e) => {
+  state.searchQuery = e.target.value;
+  renderVoices();
+});
+
 els.dropZone.addEventListener("click", () => els.fileInput.click());
 els.dropZone.addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") els.fileInput.click();
@@ -276,6 +399,7 @@ els.createVoiceForm.addEventListener("submit", async (e) => {
 
     state.selectedVoiceId = data.id;
     await fetchVoices();
+    switchTab("voices");
     showToast(`Voice "${data.name}" cloned from ${data.sample_count} files!`);
   } catch (err) {
     showToast(err.message);
@@ -297,18 +421,6 @@ els.speechText.addEventListener("keydown", (e) => {
     els.cloneSpeechForm.requestSubmit();
   }
 });
-
-// Pause any other playing audio when a new clip starts
-document.addEventListener(
-  "play",
-  (e) => {
-    if (e.target.tagName !== "AUDIO") return;
-    document.querySelectorAll("audio").forEach((audio) => {
-      if (audio !== e.target && !audio.paused) audio.pause();
-    });
-  },
-  true
-);
 
 els.speedRange.addEventListener("input", () => {
   els.speedValue.textContent = `${Number(els.speedRange.value).toFixed(2)}x`;
@@ -364,7 +476,7 @@ els.cloneSpeechForm.addEventListener("submit", async (e) => {
 
     prependOutputCard(data);
     await fetchHealth();
-    showToast(`Audio generated in ${((Date.now() - start) / 1000).toFixed(1)}s!`);
+    showToast(`Audio generated in ${data.generation_sec ?? ((Date.now() - start) / 1000).toFixed(1)}s!`);
   } catch (err) {
     showToast(err.message);
   } finally {
@@ -378,18 +490,22 @@ els.cloneSpeechForm.addEventListener("submit", async (e) => {
 function buildOutputCard(item, autoplay = false) {
   const card = document.createElement("div");
   card.className = "output-card";
+  const genTime = item.generation_sec ? ` · ${item.generation_sec}s` : "";
   card.innerHTML = `
     <div class="output-top">
-      <span class="pill pill-accent">${item.voice_name} · ${item.samples_used} samples · ${item.language.toUpperCase()}</span>
+      <span class="pill pill-accent">${item.voice_name} · ${item.samples_used} files · ${item.language.toUpperCase()}${genTime}</span>
       <div style="display:flex;align-items:center;gap:6px;">
         <a class="btn btn-secondary btn-sm" href="${item.audio_url}" download="${item.filename}">Download WAV</a>
         <button type="button" class="btn-icon" title="Delete clip">🗑</button>
       </div>
     </div>
     <p class="output-text">${item.text}</p>
-    <audio controls ${autoplay ? "autoplay" : ""} src="${item.audio_url}"></audio>
+    <div class="output-player-slot"></div>
   `;
-  card.querySelector("button").addEventListener("click", async () => {
+  card.querySelector(".output-player-slot").appendChild(
+    createAudioPlayer(item.audio_url, { autoplay })
+  );
+  card.querySelector(".btn-icon").addEventListener("click", async () => {
     await fetch(`/api/outputs/${item.id}`, { method: "DELETE" });
     card.remove();
     if (els.outputsList.children.length === 0) {

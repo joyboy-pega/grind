@@ -78,62 +78,73 @@
   </header>
 
   <main class="container">
-    <!-- Left Column: Upload up to 10 files & Saved Voices -->
+    <!-- Left Column: Saved Voices & + New Voice Tabs -->
     <section class="panel">
-      <div class="panel-header">
-        <h2>1. Clone a Voice</h2>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <button id="clearFilesBtn" class="btn btn-secondary btn-sm hidden" type="button">Clear</button>
-          <span class="pill" id="fileCountPill">0 / 10 files</span>
-        </div>
-      </div>
-
-      <form id="createVoiceForm" class="stack">
-        <div class="field">
-          <label for="voiceName">Voice Name</label>
-          <input
-            id="voiceName"
-            type="text"
-            placeholder="e.g., My Voice, Studio Narrator"
-            maxlength="60"
-            required
-          />
-        </div>
-
-        <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload up to 10 audio files">
-          <input
-            id="fileInput"
-            type="file"
-            accept=".wav,.mp3,.m4a,.ogg,.flac,.webm,.aac,audio/*"
-            multiple
-            hidden
-          />
-          <div class="drop-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="17 8 12 3 7 8" />
-              <line x1="12" y1="3" x2="12" y2="15" />
-            </svg>
-          </div>
-          <p class="drop-title">Drop up to <strong>10 audio files</strong> here, or <span class="link">browse</span></p>
-          <p class="drop-hint">WAV, MP3, M4A, OGG, FLAC, WebM · 5–30s clean speech per file</p>
-        </div>
-
-        <ul id="stagedFileList" class="file-list"></ul>
-
-        <button id="createVoiceBtn" class="btn btn-primary" type="submit" disabled>
-          Create Cloned Voice Profile
+      <div class="tabs" role="tablist">
+        <button id="tabVoicesBtn" class="tab active" type="button" role="tab" aria-selected="true">
+          Saved Voices <span class="tab-count" id="savedCountLabel">0</span>
         </button>
-      </form>
-
-      <div class="divider"></div>
-
-      <div class="panel-header">
-        <h3>Saved Voices</h3>
-        <span class="muted" id="savedCountLabel">0 profiles</span>
+        <button id="tabNewVoiceBtn" class="tab" type="button" role="tab" aria-selected="false">
+          + New Voice <span class="tab-count" id="fileCountPill">0/10</span>
+        </button>
       </div>
-      <div id="voiceLibrary" class="voice-library">
-        <p class="empty-state">No cloned voices yet. Upload 1–10 audio samples above to create one.</p>
+
+      <div id="tabVoicesPanel" class="tab-panel">
+        <input
+          id="voiceSearchInput"
+          class="search-input"
+          type="search"
+          placeholder="Search saved voices..."
+          aria-label="Search saved voices"
+        />
+        <div id="voiceLibrary" class="voice-library">
+          <p class="empty-state">No cloned voices yet. Switch to "+ New Voice" to upload 1–10 audio files.</p>
+        </div>
+      </div>
+
+      <div id="tabNewVoicePanel" class="tab-panel hidden">
+        <form id="createVoiceForm" class="stack">
+          <div class="field">
+            <label for="voiceName">Voice Name</label>
+            <input
+              id="voiceName"
+              type="text"
+              placeholder="e.g., My Voice, Studio Narrator"
+              maxlength="60"
+              required
+            />
+          </div>
+
+          <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload up to 10 audio files">
+            <input
+              id="fileInput"
+              type="file"
+              accept=".wav,.mp3,.m4a,.ogg,.flac,.webm,.aac,audio/*"
+              multiple
+              hidden
+            />
+            <div class="drop-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+            </div>
+            <p class="drop-title">Drop up to <strong>10 audio files</strong> here, or <span class="link">browse</span></p>
+            <p class="drop-hint">WAV, MP3, M4A, OGG, FLAC, WebM · 5–30s clean speech per file</p>
+          </div>
+
+          <div class="label-row">
+            <span class="muted">Staged Audio Files</span>
+            <button id="clearFilesBtn" class="btn btn-secondary btn-sm hidden" type="button">Clear All</button>
+          </div>
+
+          <ul id="stagedFileList" class="file-list"></ul>
+
+          <button id="createVoiceBtn" class="btn btn-primary" type="submit" disabled>
+            Create Cloned Voice Profile
+          </button>
+        </form>
       </div>
     </section>
 
