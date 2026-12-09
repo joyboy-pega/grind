@@ -605,6 +605,12 @@ els.apiModal.addEventListener("click", (e) => {
   if (e.target === els.apiModal) els.apiModal.classList.add("hidden");
 });
 
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !els.apiModal.classList.contains("hidden")) {
+    els.apiModal.classList.add("hidden");
+  }
+});
+
 document.querySelectorAll(".code-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".code-tab").forEach((t) => t.classList.remove("active"));

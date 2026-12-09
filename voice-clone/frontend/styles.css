@@ -581,7 +581,7 @@ textarea {
 }
 
 .hidden {
-  display: none;
+  display: none !important;
 }
 
 .tab-panel {
@@ -747,6 +747,8 @@ textarea {
 .modal {
   width: 100%;
   max-width: 640px;
+  max-height: 90vh;
+  overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -762,7 +764,8 @@ textarea {
   background: #fafafa;
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 14px;
+  padding: 42px 14px 14px;
+  max-width: 100%;
   overflow-x: auto;
 }
 
@@ -772,6 +775,48 @@ textarea {
   font-size: 0.78rem;
   line-height: 1.55;
   color: var(--text);
+  white-space: pre;
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+
+  .container {
+    padding: 0 14px 40px;
+    gap: 16px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .file-item,
+  .sample-row {
+    flex-wrap: wrap;
+  }
+
+  .player-compact {
+    max-width: 100%;
+  }
+
+  .modal {
+    padding: 16px;
+    max-height: 92vh;
+  }
+
+  .toast {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    text-align: center;
+  }
 }
 
 .copy-btn {
