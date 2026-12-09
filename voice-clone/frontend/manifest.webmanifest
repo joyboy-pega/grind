@@ -1,0 +1,16 @@
+{
+  "name": "VoiceForge — Local AI Voice Cloner",
+  "short_name": "VoiceForge",
+  "description": "Local multi-sample AI voice cloning studio powered by Coqui XTTS-v2.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#18181b",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
