@@ -41,6 +41,12 @@ const els = {
   generateStatus: document.getElementById("generateStatus"),
   outputsList: document.getElementById("outputsList"),
   toast: document.getElementById("toast"),
+  openApiGuideBtn: document.getElementById("openApiGuideBtn"),
+  apiModal: document.getElementById("apiModal"),
+  closeApiModalBtn: document.getElementById("closeApiModalBtn"),
+  apiModalSubtitle: document.getElementById("apiModalSubtitle"),
+  apiCodeSnippet: document.getElementById("apiCodeSnippet"),
+  copyCodeBtn: document.getElementById("copyCodeBtn"),
 };
 
 const PLAY_ICON = `<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>`;
@@ -541,3 +547,74 @@ async function fetchOutputs() {
 fetchHealth();
 fetchVoices();
 fetchOutputs();
+
+// Use in Project / API Guide Modal
+let activeCodeLang = "python";
+
+function renderApiSnippet() {
+  const voice = state.voices.find((v) => v.id === state.selectedVoiceId);
+  const voiceId = voice ? voice.id : "YOUR_VOICE_ID";
+  const voiceName = voice ? voice.name : "selected voice";
+  const lang = els.languageSelect.value || "en";
+  const origin = window.location.origin;
+
+  els.apiModalSubtitle.textContent = `Using voice "${voiceName}" (${voiceId}) via ${origin}`;
+
+  const snippets = {
+    python: `import json, urllib.parse, urllib.request
+
+data = urllib.parse.urlencode({
+    "voice_id": "${voiceId}",
+    "text": "Hello from my Python project!",
+    "language": "${lang}",
+    "speed": "1.0",
+}).encode()
+
+req = urllib.request.Request("${origin}/api/clone", data=data, method="POST")
+resp = json.loads(urllib.request.urlopen(req).read())
+urllib.request.urlretrieve("${origin}" + resp["audio_url"], "output.wav")`,
+    js: `const form = new FormData();
+form.append("voice_id", "${voiceId}");
+form.append("text", "Hello from my JavaScript project!");
+form.append("language", "${lang}");
+form.append("speed", "1.0");
+
+const res = await fetch("${origin}/api/clone", { method: "POST", body: form });
+const { audio_url } = await res.json();
+// Audio URL: ${origin}\${audio_url}`,
+    curl: `curl -X POST "${origin}/api/clone" \\
+  -F "voice_id=${voiceId}" \\
+  -F "text=Hello from cURL!" \\
+  -F "language=${lang}" \\
+  -F "speed=1.0"`,
+  };
+
+  els.apiCodeSnippet.textContent = snippets[activeCodeLang];
+}
+
+els.openApiGuideBtn.addEventListener("click", () => {
+  renderApiSnippet();
+  els.apiModal.classList.remove("hidden");
+});
+
+els.closeApiModalBtn.addEventListener("click", () => {
+  els.apiModal.classList.add("hidden");
+});
+
+els.apiModal.addEventListener("click", (e) => {
+  if (e.target === els.apiModal) els.apiModal.classList.add("hidden");
+});
+
+document.querySelectorAll(".code-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".code-tab").forEach((t) => t.classList.remove("active"));
+    tab.classList.add("active");
+    activeCodeLang = tab.dataset.lang;
+    renderApiSnippet();
+  });
+});
+
+els.copyCodeBtn.addEventListener("click", async () => {
+  await navigator.clipboard.writeText(els.apiCodeSnippet.textContent);
+  showToast("Copied snippet to clipboard!");
+});

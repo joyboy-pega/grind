@@ -74,6 +74,9 @@
       <button id="preloadBtn" class="btn btn-secondary btn-sm" type="button">
         Preload AI Model
       </button>
+      <button id="openApiGuideBtn" class="btn btn-secondary btn-sm" type="button">
+        Use in Project
+      </button>
     </div>
   </header>
 
@@ -203,6 +206,34 @@
   </main>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Use in Project / API Guide Modal -->
+  <div id="apiModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
+    <div class="modal">
+      <div class="panel-header">
+        <div>
+          <h2 id="apiModalTitle">Use Voice in Your Project</h2>
+          <p class="muted" id="apiModalSubtitle">Call the local VoiceForge API from Python, JS, or cURL</p>
+        </div>
+        <button id="closeApiModalBtn" class="btn-icon" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div class="tabs" style="grid-template-columns: repeat(3, 1fr);">
+        <button class="tab active code-tab" data-lang="python" type="button">Python</button>
+        <button class="tab code-tab" data-lang="js" type="button">JavaScript</button>
+        <button class="tab code-tab" data-lang="curl" type="button">cURL</button>
+      </div>
+
+      <div class="code-box">
+        <button id="copyCodeBtn" class="btn btn-secondary btn-sm copy-btn" type="button">Copy</button>
+        <pre><code id="apiCodeSnippet"></code></pre>
+      </div>
+
+      <p class="muted">
+        <strong>Tip:</strong> Want to swap the underlying AI model? Edit <code>get_tts_model()</code> and <code>clone_speech()</code> in <code>backend/app.py</code> (see <code>README.md</code> for the full guide).
+      </p>
+    </div>
+  </div>
 
   <script src="/app.js"></script>
 </body>

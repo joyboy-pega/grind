@@ -48,6 +48,38 @@ flowchart TD
 | `DELETE` | `/api/outputs/{output_id}` | Deletes a generated audio clip and its `.wav` file. |
 | `GET` | `/api/audio/{filename}` | Streams or downloads a generated `.wav` file. |
 
+## Use in Your Project (API & Model Guide)
+
+You can also click **Use in Project** in the top bar of the web UI to copy ready-to-run **Python**, **JavaScript**, or **cURL** code pre-filled with your selected `voice_id`.
+
+### 1. Call VoiceForge from Another App
+
+Make sure `./start.sh` is running on `http://localhost:8000`:
+
+```python
+import json, urllib.parse, urllib.request
+
+data = urllib.parse.urlencode({
+    "voice_id": "YOUR_VOICE_ID",
+    "text": "Hello from my project!",
+    "language": "en",
+    "speed": "1.0",
+}).encode()
+
+req = urllib.request.Request("http://localhost:8000/api/clone", data=data, method="POST")
+resp = json.loads(urllib.request.urlopen(req).read())
+urllib.request.urlretrieve("http://localhost:8000" + resp["audio_url"], "output.wav")
+```
+
+### 2. Swap to Any Other AI Voice Model
+
+All model loading and inference live in two functions in `backend/app.py`:
+
+- `get_tts_model()` — loads `"tts_models/multilingual/multi-dataset/xtts_v2"`
+- `clone_speech()` — calls `tts.tts_to_file(text=..., speaker_wav=sample_paths, ...)`
+
+You can swap XTTS-v2 for any other Coqui model, **F5-TTS**, **Chatterbox**, **OpenVoice**, or a cloud API (like ElevenLabs) by replacing those two functions—the 1–10 file upload normalization (`/api/voices`), frontend UI, and output history will continue to work unchanged.
+
 ## Project Structure
 
 ```text
